@@ -4,7 +4,7 @@ import { SignIn } from '@clerk/nextjs'
 import { BrandMark } from '@/components/ui/kt/brand-mark'
 
 export const metadata: Metadata = {
-  title: 'Sign in · KenyaTrace',
+  title: 'Sign in',
   description: 'Sign in to KenyaTrace — continue with Google, GitHub or Apple, or use your email.',
 }
 

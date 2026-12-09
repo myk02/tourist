@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy · KenyaTrace',
+  title: 'Privacy Policy',
   description: 'KenyaTrace privacy policy — what we collect, why, and how to control it.',
 }
 

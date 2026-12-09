@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
-  title: 'Terms of Service · KenyaTrace',
+  title: 'Terms of Service',
   description: 'KenyaTrace terms of service — 30-day free trial, prepaid day packs, M-Pesa payments and fair use.',
 }
 

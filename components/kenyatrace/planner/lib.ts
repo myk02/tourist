@@ -80,7 +80,7 @@ export const TRAVELERS: { id: Traveler; label: string; text: string }[] = [
   { id: 'foreigner', label: 'Foreigner abroad', text: 'First-time Kenya, flights, packages' },
 ]
 
-export const JOURNEY_HERO = 'https://upload.wikimedia.org/wikipedia/commons/f/f7/Kilimanjaro_from_Amboseli.jpg'
+export const JOURNEY_HERO = '/kenya-hero.png'
 
 export const MODELS: PlannerModel[] = [
   { label: 'Mara escape', origin: 'Nairobi', traveler: 'tourist', days: 2, budget: 60000 },
