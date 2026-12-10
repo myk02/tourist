@@ -188,14 +188,19 @@ export function DayPackCheckout({ onPurchased }: { onPurchased?: (days: number) 
           setBusy(null)
         }
       }
+      let confirmationStarted = false
       const handler = window.PaystackPop.setup({
         key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
         email,
         amount: toMinorKES(amount), // KES → minor units
         currency: 'KES',
         ref: reference,
-        callback: () => { void confirm() },
+        callback: () => {
+          confirmationStarted = true
+          void confirm()
+        },
         onClose: () => {
+          if (confirmationStarted) return
           busyRef.current = false
           setBusy(null)
         },
