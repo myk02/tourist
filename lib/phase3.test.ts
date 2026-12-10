@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isEmail, normalizeEmail } from './email'
 import { chargeMatches, fromMinorKES, toMinorKES } from './money'
-import { checkInMs, dayFromDate, daysUntil, prettyDate, stayNights } from './dates'
+import { checkInMs, dayFromDate, daysUntil, isValidDateOnly, isValidDateRange, prettyDate, stayNights } from './dates'
 import { buildReminderEmail } from './reminder-email'
 
 describe('isEmail / normalizeEmail', () => {
@@ -38,6 +38,17 @@ describe('date helpers', () => {
   it('checkInMs anchors midday UTC and rejects malformed input', () => {
     expect(checkInMs('2026-08-18')).toBe(Date.parse('2026-08-18T12:00:00Z'))
     expect(checkInMs('18 Aug 2026')).toBeNull()
+    expect(checkInMs('2026-02-31')).toBeNull()
+  })
+  it('isValidDateOnly rejects impossible calendar dates', () => {
+    expect(isValidDateOnly('2028-02-29')).toBe(true)
+    expect(isValidDateOnly('2026-02-31')).toBe(false)
+    expect(isValidDateOnly('2026-2-03')).toBe(false)
+  })
+  it('requires check-out to be a later real calendar day', () => {
+    expect(isValidDateRange('2026-08-18', '2026-08-21')).toBe(true)
+    expect(isValidDateRange('2026-08-18', '2026-08-18')).toBe(false)
+    expect(isValidDateRange('2026-08-18', '2026-02-31')).toBe(false)
   })
   it('prettyDate localizes ISO dates and passes through the rest', () => {
     expect(prettyDate('2026-08-18')).toBe('18 Aug 2026')

@@ -1,6 +1,7 @@
 import { ConvexHttpClient } from 'convex/browser'
 import { buildIcsFeed, type IcsEvent } from '@/lib/ical'
 import { isValidConvexId } from '@/lib/id'
+import { normalizeCalendarToken } from '@/lib/calendar-token'
 import { fromMinorKES } from '@/lib/money'
 
 export const runtime = 'nodejs'
@@ -27,7 +28,10 @@ interface StopDoc {
 
 interface BookingDoc {
   _id: string
+  stopId?: string
   type: string
+  name?: string
+  place?: string
   amount: number
   status: string
   reference: string
@@ -42,15 +46,20 @@ interface TripDoc {
   origin?: string
   startDate: string
   endDate: string
-  ownerId: string
+}
+
+interface CalendarFeedDoc {
+  trip: TripDoc
+  stops: StopDoc[]
+  bookings: BookingDoc[]
 }
 
 interface Client {
   query: (name: string, args: Record<string, unknown>) => Promise<unknown>
 }
 
-async function resolveToken(client: Client, token: string): Promise<TripDoc | null> {
-  return (await client.query('calendar:byCalendarToken', { token })) as TripDoc | null
+async function resolveFeed(client: Client, token: string): Promise<CalendarFeedDoc | null> {
+  return (await client.query('calendar:feedByToken', { token })) as CalendarFeedDoc | null
 }
 
 /** Day N (1-based) of the trip as a YYYY-MM-DD calendar date. */
@@ -61,12 +70,13 @@ function dayDate(startDate: string, day: number): string {
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params
+  const { token: routeToken } = await params
+  const token = normalizeCalendarToken(routeToken)
   const url = process.env.NEXT_PUBLIC_CONVEX_URL
   if (!url) {
     return new Response('Calendar temporarily unavailable', { status: 503 })
   }
-  if (!token || token.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(token)) {
+  if (!token) {
     return new Response('Not found', { status: 404 })
   }
 
@@ -74,32 +84,30 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
   // Keep the client as `this`: ConvexHttpClient.query delegates through its
   // instance's queryInner method, so passing it around unbound breaks feeds.
   const query = client.query.bind(client) as unknown as (name: string, args: Record<string, unknown>) => Promise<unknown>
-  let trip: TripDoc | null
+  let feed: CalendarFeedDoc | null
   try {
-    trip = await resolveToken({ query }, token)
+    feed = await resolveFeed({ query }, token)
   } catch (err) {
     console.error('[calendar] token resolve failed', err)
     return new Response('Calendar temporarily unavailable', { status: 503 })
   }
-  if (!trip || !isValidConvexId(trip._id)) return new Response('Not found', { status: 404 })
+  if (!feed || !isValidConvexId(feed.trip._id)) return new Response('Not found', { status: 404 })
+  const trip = feed.trip
 
   const tripId = trip._id as `${string}trips`
-  let stops: StopDoc[] = []
-  let bookings: BookingDoc[] = []
-  try {
-    stops = ((await query('calendar:listStops', { tripId })) as StopDoc[]) ?? []
-    // Unauthenticated feed: bookings:forTrip requires auth so it returns []
-    // here — stops still render. Paid bookings appear once the owner opens
-    // the trip (authenticated) and re-syncs; never fail the whole feed.
-    bookings = ((await query('bookings:forTrip', { tripId })) as BookingDoc[]) ?? []
-  } catch (err) {
-    // Stops/bookings failing must not kill the whole feed — the trip window still renders.
-    console.error('[calendar] stops/bookings partial feed', err)
-  }
+  const stops = feed.stops ?? []
+  const bookings = feed.bookings ?? []
+  // A reservation linked to this trip already has a mirrored itinerary stop.
+  // Emit one richer reservation event instead of duplicating that stop.
+  const bookedStopIds = new Set(bookings
+    .filter(booking => booking.status !== 'cancelled' && booking.checkIn)
+    .map(booking => booking.stopId)
+    .filter((id): id is string => !!id))
 
   const events: IcsEvent[] = []
 
   for (const s of stops) {
+    if (bookedStopIds.has(s._id)) continue
     const day = dayDate(trip.startDate, s.day)
     const time = /^\d{2}:\d{2}$/.test(s.time) ? s.time : '09:00'
     events.push({
@@ -122,12 +130,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
       uid: `booking-${b._id}@kenyatrace`,
       start: b.checkIn,
       end: b.checkOut && b.checkOut > b.checkIn ? b.checkOut : undefined,
-      summary: `${paid ? 'Paid: ' : 'Reserved: '}${b.type}`,
+      summary: `${paid ? 'Paid: ' : 'Reserved: '}${b.name || b.type}`,
       description: [
         `Reference ${b.reference}`,
         `Amount: KES ${Math.round(fromMinorKES(b.amount * 100)).toLocaleString('en-KE')}`,
         paid ? 'Payment confirmed' : 'Not paid yet — pay from your KenyaTrace bookings tab',
       ].join('\n'),
+      location: b.place,
     })
   }
 

@@ -14,11 +14,10 @@ function makeToken(): string {
 }
 
 /**
- * Feed resolver used by /api/calendar — looks a token up directly, no auth
- * (the token IS the credential), returning only the public-safe trip fields
- * the feed needs. Null when the token is unknown or the trip never had one.
+ * Resolves a private feed link and returns only the trip data its calendar
+ * needs. The token is the credential for every part of this query.
  */
-export const byCalendarToken = query({
+export const feedByToken = query({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
     const trip = await ctx.db
@@ -26,24 +25,39 @@ export const byCalendarToken = query({
       .withIndex("by_calendar_token", q => q.eq("calendarToken", token))
       .unique()
     if (!trip || trip.calendarToken !== token) return null
-    return {
-      _id: trip._id,
-      name: trip.name,
-      destination: trip.destination,
-      origin: trip.origin,
-      startDate: trip.startDate,
-      endDate: trip.endDate,
-      ownerId: trip.ownerId,
-    }
-  },
-})
 
-/** Every stop of a trip, itinerary order — read by the feed endpoint. */
-export const listStops = query({
-  args: { tripId: v.id("trips") },
-  handler: async (ctx, { tripId }) => {
-    const stops = await ctx.db.query("tripStops").withIndex("by_trip", q => q.eq("tripId", tripId)).collect()
-    return stops.sort((a, b) => a.day - b.day || a.order - b.order)
+    const [stops, bookings] = await Promise.all([
+      ctx.db.query("tripStops").withIndex("by_trip", q => q.eq("tripId", trip._id)).collect(),
+      ctx.db.query("bookings").withIndex("by_trip", q => q.eq("tripId", trip._id)).collect(),
+    ])
+    const stopById = new Map(stops.map(stop => [stop._id, stop] as const))
+
+    return {
+      trip: {
+        _id: trip._id,
+        name: trip.name,
+        destination: trip.destination,
+        origin: trip.origin,
+        startDate: trip.startDate,
+        endDate: trip.endDate,
+      },
+      stops: stops.sort((a, b) => a.day - b.day || a.order - b.order),
+      bookings: bookings.map(booking => {
+        const stop = booking.stopId ? stopById.get(booking.stopId) : undefined
+        return {
+          _id: booking._id,
+          stopId: booking.stopId,
+          type: booking.type,
+          name: stop?.name,
+          place: stop?.place,
+          amount: booking.amount,
+          status: booking.status,
+          reference: booking.reference,
+          checkIn: booking.checkIn,
+          checkOut: booking.checkOut,
+        }
+      }),
+    }
   },
 })
 

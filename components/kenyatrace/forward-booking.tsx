@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { ParsedBooking } from '@/lib/parse-booking'
 import { kindChip } from '@/lib/kind'
+import { isValidDateRange } from '@/lib/dates'
 
 const TYPE_STYLE: Record<string, string> = {
   Stay: kindChip('Stay'),
@@ -38,6 +39,7 @@ export function ForwardBookingDialog({ tripId }: { tripId: Id<'trips'> }) {
   const [edit, setEdit] = useState<ParsedBooking | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const dateRangeInvalid = Boolean(edit && edit.checkIn && edit.checkOut && !isValidDateRange(edit.checkIn, edit.checkOut))
 
   function reset() {
     setText('')
@@ -178,7 +180,7 @@ export function ForwardBookingDialog({ tripId }: { tripId: Id<'trips'> }) {
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
                     Check-out
-                    <Input className="h-8" type="date" value={edit.checkOut ?? ''} onChange={e => patch({ checkOut: e.target.value || undefined })} />
+                    <Input className="h-8" type="date" min={edit.checkIn} value={edit.checkOut ?? ''} onChange={e => patch({ checkOut: e.target.value || undefined })} />
                   </label>
                   <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
                     Guests
@@ -197,13 +199,14 @@ export function ForwardBookingDialog({ tripId }: { tripId: Id<'trips'> }) {
                 </div>
               </div>
               {!edit.name.trim() && <p className="text-xs text-destructive">A name is required before adding.</p>}
+              {dateRangeInvalid && <p className="text-xs text-destructive">Check-out must be after check-in.</p>}
             </div>
           )}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
-          <Button onClick={addToTrip} disabled={!edit || !edit.name.trim() || saving} className="gap-2">
+          <Button onClick={addToTrip} disabled={!edit || !edit.name.trim() || dateRangeInvalid || saving} className="gap-2">
             {saving && <Loader2 className="size-4 animate-spin" />}
             Add to trip
           </Button>

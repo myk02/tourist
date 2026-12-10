@@ -17,7 +17,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { isValidConvexId } from '@/lib/id'
-import { localDateOnly } from '@/lib/dates'
+import { isValidDateRange, localDateOnly } from '@/lib/dates'
 import { formatKES } from '@/lib/kenya-data'
 import { cn } from '@/lib/utils'
 import { toReplaceStopsPayload } from '@/lib/stop-fields'
@@ -107,6 +107,7 @@ export function Detail({ id }: { id: string }) {
   // Transport verticals book one-way (date + passengers) instead of the
   // stay-style check-in/check-out range.
   const isOneWayTransport = item?.vertical === 'taxis' || item?.vertical === 'flights'
+  const dateRangeInvalid = Boolean(checkIn && checkOut && !isValidDateRange(checkIn, checkOut))
 
   const [adding, setAdding] = useState(false)
   const [creatingTrip, setCreatingTrip] = useState(false)
@@ -159,7 +160,7 @@ export function Detail({ id }: { id: string }) {
   async function reserveThis() {
     if (!item) return
     if (!checkIn) { toast.error('Pick a date first'); return }
-    if (!isOneWayTransport && checkOut && checkOut < checkIn) { toast.error('Check-out must be after check-in'); return }
+    if (!isOneWayTransport && dateRangeInvalid) { toast.error('Check-out must be after check-in'); return }
     try {
       // One-way transport books a single date — sending a stay-style
       // check-out range makes the server reject valid taxi/flight bookings.
@@ -330,8 +331,9 @@ export function Detail({ id }: { id: string }) {
           <FieldGroup>
             <div className={cn('grid gap-4', isOneWayTransport ? 'grid-cols-1' : 'grid-cols-2')}>
               <Field><FieldLabel>{isOneWayTransport ? 'Pickup date' : 'Check-in'}</FieldLabel><Input type="date" value={checkIn} onChange={e => setCheckIn(e.target.value)} /></Field>
-              {!isOneWayTransport && <Field><FieldLabel>Check-out</FieldLabel><Input type="date" value={checkOut} onChange={e => setCheckOut(e.target.value)} /></Field>}
+              {!isOneWayTransport && <Field><FieldLabel>Check-out</FieldLabel><Input type="date" min={checkIn} value={checkOut} onChange={e => setCheckOut(e.target.value)} /></Field>}
             </div>
+            {!isOneWayTransport && dateRangeInvalid && <p className="text-sm text-destructive">Check-out must be after check-in.</p>}
             <Field><FieldLabel>{isOneWayTransport ? 'Passengers' : 'Guests'}</FieldLabel><Input type="number" min={1} max={20} value={guests} onChange={e => setGuests(parseInt(e.target.value, 10) || 1)} /></Field>
             <Field>
               <FieldLabel>Link to trip (optional)</FieldLabel>

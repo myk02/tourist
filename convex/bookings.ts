@@ -1,7 +1,7 @@
 import { mutation, query } from "./_generated/server"
 import { v } from "convex/values"
 import type { Id } from "./_generated/dataModel"
-import { dayFromDate, stayNights } from "../lib/dates"
+import { dayFromDate, isValidDateOnly, isValidDateRange, stayNights } from "../lib/dates"
 import { requireActiveAccess } from "./subscriptions"
 import { accessRole } from "./trips"
 
@@ -48,10 +48,9 @@ export const create = mutation({ args: { listingId: v.string(), type: v.string()
   if (!["Stay", "Transport", "Experience", "Food", "Flight"].includes(type)) throw new Error("Invalid booking type")
   if (args.guests !== undefined && (!Number.isInteger(args.guests) || args.guests < 1 || args.guests > 20)) throw new Error("Guests must be 1-20")
   if (!Number.isFinite(args.amount) || args.amount < 0 || args.amount > 10_000_000) throw new Error("Invalid amount")
-  if (args.checkIn && !/^\d{4}-\d{2}-\d{2}$/.test(args.checkIn)) throw new Error("Invalid checkIn date")
-  if (args.checkOut && !/^\d{4}-\d{2}-\d{2}$/.test(args.checkOut)) throw new Error("Invalid checkOut date")
-  if (args.checkIn && Number.isNaN(Date.parse(args.checkIn))) throw new Error("Invalid checkIn date")
-  if (args.checkOut && Number.isNaN(Date.parse(args.checkOut))) throw new Error("Invalid checkOut date")
+  if (args.checkIn && !isValidDateOnly(args.checkIn)) throw new Error("Invalid checkIn date")
+  if (args.checkOut && !isValidDateOnly(args.checkOut)) throw new Error("Invalid checkOut date")
+  if (args.checkIn && args.checkOut && !isValidDateRange(args.checkIn, args.checkOut)) throw new Error("Check-out must be after check-in")
   // Amount must match the marketplace listing exactly — a client-supplied
   // amount would let anyone understate what it owes (the pay flow trusts
   // booking.amount when verifying against Paystack).
@@ -130,8 +129,9 @@ export const createFromEmail = mutation({
     // Experience stop below).
     if (!["Stay", "Transport", "Experience", "Flight", "Food", "General"].includes(args.type)) throw new Error("Invalid booking type")
     if (args.guests !== undefined && (!Number.isInteger(args.guests) || args.guests < 1 || args.guests > 20)) throw new Error("Guests must be 1-20")
-    if (args.checkIn && (!/^\d{4}-\d{2}-\d{2}$/.test(args.checkIn) || Number.isNaN(Date.parse(args.checkIn)))) throw new Error("Invalid checkIn date")
-    if (args.checkOut && (!/^\d{4}-\d{2}-\d{2}$/.test(args.checkOut) || Number.isNaN(Date.parse(args.checkOut)))) throw new Error("Invalid checkOut date")
+    if (args.checkIn && !isValidDateOnly(args.checkIn)) throw new Error("Invalid checkIn date")
+    if (args.checkOut && !isValidDateOnly(args.checkOut)) throw new Error("Invalid checkOut date")
+    if (args.checkIn && args.checkOut && !isValidDateRange(args.checkIn, args.checkOut)) throw new Error("Check-out must be after check-in")
     if (args.name.trim().length < 2 || args.name.length > 200) throw new Error("Invalid booking name")
     if (args.place !== undefined && args.place.length > 120) throw new Error("Place too long")
     // No marketplace listing backs an email-derived booking, so the amount

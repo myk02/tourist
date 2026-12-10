@@ -11,6 +11,18 @@ export function calendarDayDiff(a: string, b: string): number {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000)
 }
 
+/** True only for a real calendar date written as YYYY-MM-DD. */
+export function isValidDateOnly(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const timestamp = Date.parse(value)
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value
+}
+
+/** True when both dates are real calendar days and check-out is later. */
+export function isValidDateRange(checkIn: string, checkOut: string): boolean {
+  return isValidDateOnly(checkIn) && isValidDateOnly(checkOut) && checkOut > checkIn
+}
+
 /**
  * Day number (1-based) for a check-in date relative to the trip start date.
  * Single source for bookings.ts — local-midnight parse on both sides so the
@@ -29,7 +41,7 @@ export function dayFromDate(startDate: string, checkIn: string): number {
  * wrong in the email subject. Single source for reminders.ts.
  */
 export function checkInMs(checkIn: string): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn)) return null
+  if (!isValidDateOnly(checkIn)) return null
   const ms = Date.parse(`${checkIn}T12:00:00Z`)
   return Number.isFinite(ms) ? ms : null
 }
